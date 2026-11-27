@@ -198,12 +198,20 @@
 
             <div class="field-row">
               <div class="field">
-                <label for="booking-start">Giờ bắt đầu</label>
-                <input id="booking-start" type="time" step="300" required />
+                <label for="start-hour">Giờ bắt đầu (24h)</label>
+                <div class="time-24-picker">
+                  <select id="start-hour" aria-label="Giờ bắt đầu"></select>
+                  <span class="time-colon">:</span>
+                  <select id="start-minute" aria-label="Phút bắt đầu"></select>
+                </div>
               </div>
               <div class="field">
-                <label for="booking-end">Giờ kết thúc</label>
-                <input id="booking-end" type="time" step="300" required />
+                <label for="end-hour">Giờ kết thúc (24h)</label>
+                <div class="time-24-picker">
+                  <select id="end-hour" aria-label="Giờ kết thúc"></select>
+                  <span class="time-colon">:</span>
+                  <select id="end-minute" aria-label="Phút kết thúc"></select>
+                </div>
               </div>
             </div>
 
@@ -258,11 +266,11 @@
 
             <div class="toolbar-controls">
               <div class="range-toggle" role="group" aria-label="Khung giờ hiển thị">
-                <button type="button" id="mode-daytime" class="toggle-btn active">
-                  06:00 – 24:00
+                <button type="button" id="mode-full24" class="toggle-btn active">
+                  Thang 24h (00:00 – 24:00)
                 </button>
-                <button type="button" id="mode-full24" class="toggle-btn">
-                  Cả ngày 24h
+                <button type="button" id="mode-daytime" class="toggle-btn">
+                  Gọn (06:00 – 24:00)
                 </button>
               </div>
               <button type="button" id="refresh-btn" class="btn btn-outline btn-sm">

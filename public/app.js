@@ -1,13 +1,14 @@
 (() => {
-  const HOUR_HEIGHT = 52; // px cho mỗi 60 phút trên Thời Khóa Biểu
+  const HOUR_HEIGHT = 50; // px cho mỗi 60 phút trên Thời Khóa Biểu
 
   const state = {
     user: null,
     week: null,
     bookings: [],
     editingBookingId: null,
-    viewStartHour: 6, // Mặc định 06:00 - 24:00 (tự mở rộng nếu có lịch đặt trước 06:00)
-    forceFull24h: false,
+    viewStartHour: 0,
+    forceFull24h: true, // Mặc định hiển thị đầy đủ thang 24 giờ (00:00 - 24:00)
+    didInitialScroll: false,
     syncTimer: null,
     countdownTimer: null,
   };
@@ -35,8 +36,13 @@
   const formAlert = document.getElementById('form-alert');
   const bookingForm = document.getElementById('booking-form');
   const daySelect = document.getElementById('booking-day');
-  const startInput = document.getElementById('booking-start');
-  const endInput = document.getElementById('booking-end');
+
+  // Bộ chọn 24 giờ (00..23 / 24 : 00..55)
+  const startHourSelect = document.getElementById('start-hour');
+  const startMinSelect = document.getElementById('start-minute');
+  const endHourSelect = document.getElementById('end-hour');
+  const endMinSelect = document.getElementById('end-minute');
+
   const noteInput = document.getElementById('booking-note');
   const bookingSubmit = document.getElementById('booking-submit');
   const liveConflictHint = document.getElementById('live-conflict-hint');
@@ -44,12 +50,89 @@
   const myCountBadge = document.getElementById('my-count-badge');
   const myBookingsList = document.getElementById('my-bookings-list');
 
+  const ttScroll = document.getElementById('timetable-scroll');
   const ttHeader = document.getElementById('tt-header');
   const ttBody = document.getElementById('tt-body');
   const modeDaytimeBtn = document.getElementById('mode-daytime');
   const modeFull24Btn = document.getElementById('mode-full24');
   const refreshBtn = document.getElementById('refresh-btn');
   const toastEl = document.getElementById('toast');
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  // Khởi tạo danh sách chọn Giờ (00..23 / 24) và Phút (00, 05, ..., 55) chuẩn 24h
+  function init24HourPickers() {
+    let startHoursHtml = '';
+    for (let h = 0; h <= 23; h++) {
+      startHoursHtml += `<option value="${pad2(h)}">${pad2(h)}</option>`;
+    }
+    startHourSelect.innerHTML = startHoursHtml;
+
+    let endHoursHtml = '';
+    for (let h = 0; h <= 24; h++) {
+      endHoursHtml += `<option value="${pad2(h)}">${pad2(h)}</option>`;
+    }
+    endHourSelect.innerHTML = endHoursHtml;
+
+    let minsHtml = '';
+    for (let m = 0; m < 60; m += 5) {
+      minsHtml += `<option value="${pad2(m)}">${pad2(m)}</option>`;
+    }
+    startMinSelect.innerHTML = minsHtml;
+    endMinSelect.innerHTML = minsHtml;
+  }
+
+  function syncEndMinuteLock() {
+    if (endHourSelect.value === '24') {
+      endMinSelect.value = '00';
+      endMinSelect.disabled = true;
+    } else {
+      endMinSelect.disabled = false;
+    }
+  }
+
+  function ensureMinuteOption(selectEl, mmStr) {
+    if (![...selectEl.options].some((o) => o.value === mmStr)) {
+      const opt = document.createElement('option');
+      opt.value = mmStr;
+      opt.textContent = mmStr;
+      selectEl.appendChild(opt);
+    }
+  }
+
+  function getStartTimeStr() {
+    return `${startHourSelect.value}:${startMinSelect.value}`;
+  }
+
+  function getEndTimeStr() {
+    if (endHourSelect.value === '24') return '24:00';
+    return `${endHourSelect.value}:${endMinSelect.value}`;
+  }
+
+  function setStartTimeStr(hhmm) {
+    const [hh = '08', mm = '00'] = (hhmm || '08:00').split(':');
+    startHourSelect.value = hh === '24' ? '23' : hh;
+    ensureMinuteOption(startMinSelect, mm);
+    startMinSelect.value = mm;
+  }
+
+  function setEndTimeStr(hhmm) {
+    if (hhmm === '24:00') {
+      endHourSelect.value = '24';
+      endMinSelect.value = '00';
+      syncEndMinuteLock();
+      return;
+    }
+    const [hh = '09', mm = '00'] = (hhmm || '09:00').split(':');
+    endHourSelect.value = hh;
+    ensureMinuteOption(endMinSelect, mm);
+    endMinSelect.value = mm;
+    syncEndMinuteLock();
+  }
+
+  init24HourPickers();
 
   let toastTimeout = null;
   function showToast(message) {
@@ -96,10 +179,11 @@
     return Number(m[1]) * 60 + Number(m[2]);
   }
 
-  function minutesToHHMM(mins) {
-    const clamped = Math.max(0, Math.min(1439, mins));
-    const h = String(Math.floor(clamped / 60)).padStart(2, '0');
-    const m = String(clamped % 60).padStart(2, '0');
+  function minutesToHHMM(mins, { allow24 = false } = {}) {
+    if (allow24 && mins >= 1440) return '24:00';
+    const clamped = Math.max(0, Math.min(1435, mins));
+    const h = pad2(Math.floor(clamped / 60));
+    const m = pad2(clamped % 60);
     return `${h}:${m}`;
   }
 
@@ -209,6 +293,7 @@
   function leaveApp() {
     state.user = null;
     state.editingBookingId = null;
+    state.didInitialScroll = false;
     if (state.syncTimer) {
       clearInterval(state.syncTimer);
       state.syncTimer = null;
@@ -264,9 +349,9 @@
       }
       const totalSec = Math.floor(diff / 1000);
       const days = Math.floor(totalSec / 86400);
-      const hours = String(Math.floor((totalSec % 86400) / 3600)).padStart(2, '0');
-      const mins = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
-      const secs = String(totalSec % 60).padStart(2, '0');
+      const hours = pad2(Math.floor((totalSec % 86400) / 3600));
+      const mins = pad2(Math.floor((totalSec % 3600) / 60));
+      const secs = pad2(totalSec % 60);
       resetCountdown.textContent =
         days > 0 ? `${days} ngày ${hours}:${mins}:${secs}` : `${hours}:${mins}:${secs}`;
     };
@@ -290,7 +375,7 @@
     let baseStart = 8 * 60;
     if (state.week && dayDate === state.week.today) {
       const roundedNow = Math.ceil((state.week.currentMinutes + 5) / 15) * 15;
-      if (roundedNow >= 6 * 60 && roundedNow < 23 * 60) {
+      if (roundedNow >= 0 && roundedNow < 23 * 60) {
         baseStart = roundedNow;
       }
     }
@@ -305,11 +390,11 @@
       if (candidateStart < b.end_minutes) candidateStart = b.end_minutes;
     }
 
-    if (candidateStart >= 23 * 60) candidateStart = 7 * 60;
-    const candidateEnd = Math.min(1439, candidateStart + 60);
+    if (candidateStart >= 24 * 60 - 15) candidateStart = 7 * 60;
+    const candidateEnd = Math.min(1440, candidateStart + 60);
     return {
-      start: minutesToHHMM(candidateStart),
-      end: minutesToHHMM(candidateEnd),
+      start: minutesToHHMM(candidateStart, { allow24: false }),
+      end: minutesToHHMM(candidateEnd, { allow24: true }),
     };
   }
 
@@ -320,7 +405,7 @@
       const h = Math.floor(b.start_minutes / 60);
       if (h < minHour) minHour = h;
     }
-    const formStart = parseMinutes(startInput.value);
+    const formStart = parseMinutes(getStartTimeStr());
     if (formStart !== null) {
       const fh = Math.floor(formStart / 60);
       if (fh < minHour) minHour = fh;
@@ -366,8 +451,8 @@
 
     if (setDefaults && !state.editingBookingId) {
       const suggested = suggestDefaultTimes(daySelect.value);
-      startInput.value = suggested.start;
-      endInput.value = suggested.end;
+      setStartTimeStr(suggested.start);
+      setEndTimeStr(suggested.end);
     }
 
     if (
@@ -380,6 +465,12 @@
     renderMyBookings();
     checkLiveConflict({ skipTimetableRender: true });
     renderTimetable();
+
+    // Khi mới mở trang ở chế độ 24h, tự cuộn mượt tới 06:00 sáng (vẫn kéo lên xem 00:00-05:00 dễ dàng)
+    if (!state.didInitialScroll && state.forceFull24h && ttScroll) {
+      state.didInitialScroll = true;
+      ttScroll.scrollTop = 6 * HOUR_HEIGHT;
+    }
   }
 
   function findFormConflict(dayDate, startMins, endMins) {
@@ -393,9 +484,10 @@
   }
 
   function checkLiveConflict({ skipTimetableRender = false } = {}) {
+    syncEndMinuteLock();
     const dayDate = daySelect.value;
-    const startMins = parseMinutes(startInput.value);
-    const endMins = parseMinutes(endInput.value);
+    const startMins = parseMinutes(getStartTimeStr());
+    const endMins = parseMinutes(getEndTimeStr());
 
     if (startMins === null || endMins === null) {
       liveConflictHint.classList.add('hidden');
@@ -432,7 +524,7 @@
       liveConflictHint.textContent = `⛔ Trùng giờ với ${who} (${conflict.start_time} – ${conflict.end_time}). Không thể chọn khung giờ này!`;
       liveConflictHint.className = 'hint-box hint-conflict';
     } else {
-      liveConflictHint.textContent = `✅ Khung giờ trống (${formatDuration(endMins - startMins)}), sẵn sàng đăng ký.`;
+      liveConflictHint.textContent = `✅ Khung giờ ${getStartTimeStr()} – ${getEndTimeStr()} (${formatDuration(endMins - startMins)}) còn trống.`;
       liveConflictHint.className = 'hint-box hint-ok';
     }
 
@@ -442,34 +534,37 @@
   }
 
   daySelect.addEventListener('change', () => checkLiveConflict());
-  startInput.addEventListener('input', () => checkLiveConflict());
-  endInput.addEventListener('input', () => checkLiveConflict());
+  startHourSelect.addEventListener('change', () => checkLiveConflict());
+  startMinSelect.addEventListener('change', () => checkLiveConflict());
+  endHourSelect.addEventListener('change', () => checkLiveConflict());
+  endMinSelect.addEventListener('change', () => checkLiveConflict());
 
   document.querySelectorAll('.pill-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const addMins = Number(btn.dataset.minutes);
-      let startMins = parseMinutes(startInput.value);
+      let startMins = parseMinutes(getStartTimeStr());
       if (startMins === null) {
         startMins = 8 * 60;
-        startInput.value = '08:00';
+        setStartTimeStr('08:00');
       }
-      endInput.value = minutesToHHMM(Math.min(1439, startMins + addMins));
+      const endMins = Math.min(1440, startMins + addMins);
+      setEndTimeStr(minutesToHHMM(endMins, { allow24: true }));
       checkLiveConflict();
     });
   });
 
-  // Nút chuyển chế độ xem 06:00-24:00 vs Cả ngày 24h
-  modeDaytimeBtn.addEventListener('click', () => {
-    state.forceFull24h = false;
-    modeDaytimeBtn.classList.add('active');
-    modeFull24Btn.classList.remove('active');
-    renderTimetable();
-  });
-
+  // Nút chuyển chế độ xem Thang 24h (00:00-24:00) vs Gọn (06:00-24:00)
   modeFull24Btn.addEventListener('click', () => {
     state.forceFull24h = true;
     modeFull24Btn.classList.add('active');
     modeDaytimeBtn.classList.remove('active');
+    renderTimetable();
+  });
+
+  modeDaytimeBtn.addEventListener('click', () => {
+    state.forceFull24h = false;
+    modeDaytimeBtn.classList.add('active');
+    modeFull24Btn.classList.remove('active');
     renderTimetable();
   });
 
@@ -482,8 +577,8 @@
     showAlert(formAlert, '');
 
     daySelect.value = booking.day_date;
-    startInput.value = booking.start_time;
-    endInput.value = booking.end_time === '24:00' ? '23:59' : booking.end_time;
+    setStartTimeStr(booking.start_time);
+    setEndTimeStr(booking.end_time);
     noteInput.value = booking.note || '';
 
     renderMyBookings();
@@ -534,8 +629,8 @@
 
     const payload = {
       dayDate: daySelect.value,
-      startTime: startInput.value,
-      endTime: endInput.value,
+      startTime: getStartTimeStr(),
+      endTime: getEndTimeStr(),
       note: noteInput.value.trim(),
     };
 
@@ -615,7 +710,6 @@
 
   // Khi người dùng bấm vào một ô giờ trống trên Thời Khóa Biểu
   function handlePickSlot(dayDate, startMins) {
-    // Kiểm tra xem ngay điểm bấm có nằm đè trong lịch người khác không
     const hitExisting = state.bookings.find(
       (b) =>
         b.day_date === dayDate &&
@@ -631,7 +725,6 @@
       return;
     }
 
-    // Mặc định chọn 60 phút, nhưng nếu gặp lịch kế tiếp sớm hơn thì tự co lại vừa khít khoảng trống!
     const nextBooking = state.bookings
       .filter(
         (b) =>
@@ -641,7 +734,7 @@
       )
       .sort((a, b) => a.start_minutes - b.start_minutes)[0];
 
-    let endMins = Math.min(1439, startMins + 60);
+    let endMins = Math.min(1440, startMins + 60);
     if (nextBooking && nextBooking.start_minutes < endMins) {
       endMins = nextBooking.start_minutes;
     }
@@ -651,22 +744,24 @@
       return;
     }
 
+    const startStr = minutesToHHMM(startMins, { allow24: false });
+    const endStr = minutesToHHMM(endMins, { allow24: true });
     daySelect.value = dayDate;
-    startInput.value = minutesToHHMM(startMins);
-    endInput.value = minutesToHHMM(endMins);
+    setStartTimeStr(startStr);
+    setEndTimeStr(endStr);
     showAlert(formAlert, '');
     checkLiveConflict();
 
     const dayObj = state.week?.days.find((d) => d.date === dayDate);
     const label = dayObj ? dayObj.shortLabel : dayDate;
-    showToast(`Đã chọn ${label}: ${minutesToHHMM(startMins)} – ${minutesToHHMM(endMins)}. Bấm "Đăng ký" để lưu!`);
+    showToast(`Đã chọn ${label}: ${startStr} – ${endStr}. Bấm "Đăng ký" để lưu!`);
 
     if (window.innerWidth <= 1024) {
       document.getElementById('booking-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }
 
-  // Render Bảng Thời Khóa Biểu 7 cột (Thứ 2 -> Chủ Nhật) x Các dòng giờ
+  // Render Bảng Thời Khóa Biểu 7 cột (Thứ 2 -> Chủ Nhật) theo thang 24 giờ (00:00 -> 24:00)
   function renderTimetable() {
     if (!state.week) return;
 
@@ -674,9 +769,8 @@
     state.viewStartHour = startHour;
     const startOffsetMins = startHour * 60;
 
-    // 1. Render Hàng Tiêu Đề (7 cột Thứ 2 -> Chủ Nhật)
     ttHeader.innerHTML =
-      `<div class="tt-corner">Giờ</div>` +
+      `<div class="tt-corner">24h</div>` +
       state.week.days
         .map(
           (day) => `
@@ -691,17 +785,17 @@
         )
         .join('');
 
-    // 2. Render Cột Giờ bên trái
     let timeLabelsHtml = '';
     for (let h = startHour; h < 24; h++) {
-      timeLabelsHtml += `<div class="tt-hour-label">${String(h).padStart(2, '0')}:00</div>`;
+      timeLabelsHtml += `<div class="tt-hour-label">${pad2(h)}:00</div>`;
     }
     const timeColHtml = `<div class="tt-time-col">${timeLabelsHtml}</div>`;
 
-    // Thông tin khung giờ đang chọn trên form để vẽ khung xem trước (Preview)
+    const startStr = getStartTimeStr();
+    const endStr = getEndTimeStr();
     const previewDay = daySelect.value;
-    const previewStart = parseMinutes(startInput.value);
-    const previewEnd = parseMinutes(endInput.value);
+    const previewStart = parseMinutes(startStr);
+    const previewEnd = parseMinutes(endStr);
     const hasValidPreview =
       previewDay &&
       previewStart !== null &&
@@ -712,40 +806,36 @@
       ? Boolean(findFormConflict(previewDay, previewStart, previewEnd))
       : false;
 
-    // 3. Render 7 cột ngày cùng các ô bấm 30 phút + các khối lịch đã đặt
     const dayColsHtml = state.week.days
       .map((day) => {
-        // Nền ô giờ (mỗi tiếng chia 2 nửa: :00 và :30 để bấm chọn chính xác)
         let cellsHtml = '';
         for (let h = startHour; h < 24; h++) {
           const m0 = h * 60;
           const m30 = h * 60 + 30;
           cellsHtml += `
             <div class="tt-hour-cell">
-              <div class="tt-half-slot" data-slot-day="${day.date}" data-slot-mins="${m0}" title="Đăng ký từ ${String(h).padStart(2, '0')}:00 (${escapeHtml(day.shortLabel)})"></div>
-              <div class="tt-half-slot" data-slot-day="${day.date}" data-slot-mins="${m30}" title="Đăng ký từ ${String(h).padStart(2, '0')}:30 (${escapeHtml(day.shortLabel)})"></div>
+              <div class="tt-half-slot" data-slot-day="${day.date}" data-slot-mins="${m0}" title="Đăng ký từ ${pad2(h)}:00 (${escapeHtml(day.shortLabel)})"></div>
+              <div class="tt-half-slot" data-slot-day="${day.date}" data-slot-mins="${m30}" title="Đăng ký từ ${pad2(h)}:30 (${escapeHtml(day.shortLabel)})"></div>
             </div>
           `;
         }
 
-        // Khung xem trước (Preview)
         let previewHtml = '';
         if (hasValidPreview && previewDay === day.date) {
           const clampedStart = Math.max(startOffsetMins, previewStart);
           const topPx = (((clampedStart - startOffsetMins) / 60) * HOUR_HEIGHT).toFixed(1);
           const heightPx = Math.max(
             18,
-            (((previewEnd - clampedStart) / 60) * HOUR_HEIGHT)
+            ((previewEnd - clampedStart) / 60) * HOUR_HEIGHT
           ).toFixed(1);
           const labelPrefix = state.editingBookingId ? 'Đang sửa' : 'Đang chọn';
           previewHtml = `
             <div class="tt-preview-block ${previewConflict ? 'is-conflict' : ''}" style="top:${topPx}px;height:${heightPx}px">
-              ${labelPrefix}: ${escapeHtml(startInput.value)}–${escapeHtml(endInput.value)}
+              ${labelPrefix}: ${escapeHtml(startStr)}–${escapeHtml(endStr)}
             </div>
           `;
         }
 
-        // Các khối lịch đã có người đặt trong ngày này
         const dayBookings = state.bookings.filter(
           (b) => b.day_date === day.date && b.end_minutes > startOffsetMins
         );
@@ -787,7 +877,6 @@
           })
           .join('');
 
-        // Vạch đỏ báo giờ hiện tại trên cột Hôm nay
         let nowLineHtml = '';
         if (day.isToday && state.week.currentMinutes >= startOffsetMins) {
           const nowTopPx = (
@@ -810,20 +899,18 @@
 
     ttBody.innerHTML = timeColHtml + dayColsHtml;
 
-    // Gắn sự kiện click tiêu đề ngày
     ttHeader.querySelectorAll('[data-head-day]').forEach((headEl) => {
       headEl.addEventListener('click', () => {
         const pickedDate = headEl.dataset.headDay;
         if (state.editingBookingId) cancelEditMode();
         daySelect.value = pickedDate;
         const suggested = suggestDefaultTimes(pickedDate);
-        startInput.value = suggested.start;
-        endInput.value = suggested.end;
+        setStartTimeStr(suggested.start);
+        setEndTimeStr(suggested.end);
         checkLiveConflict();
       });
     });
 
-    // Gắn sự kiện click vào từng nửa ô giờ trống
     ttBody.querySelectorAll('[data-slot-day]').forEach((slotEl) => {
       slotEl.addEventListener('click', () => {
         const pickedDate = slotEl.dataset.slotDay;
@@ -832,7 +919,6 @@
       });
     });
 
-    // Gắn sự kiện nút xóa nhanh (×) trên khối lịch của mình
     ttBody.querySelectorAll('[data-event-del]').forEach((delBtn) => {
       delBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -842,7 +928,6 @@
       });
     });
 
-    // Gắn sự kiện click vào khối lịch đã đặt
     ttBody.querySelectorAll('[data-event-id]').forEach((evEl) => {
       evEl.addEventListener('click', (e) => {
         e.stopPropagation();
