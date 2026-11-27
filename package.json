@@ -6,6 +6,8 @@
   "scripts": {
     "start": "node --no-warnings src/server.js",
     "dev": "node --no-warnings --watch src/server.js",
+    "build:worker": "node scripts/build-worker-assets.js",
+    "deploy": "node scripts/build-worker-assets.js && npx wrangler deploy",
     "test": "node --no-warnings --test tests/app.test.js"
   },
   "engines": {

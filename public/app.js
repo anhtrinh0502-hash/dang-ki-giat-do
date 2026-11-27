@@ -201,9 +201,9 @@
   function leaveApp() {
     state.user = null;
     state.editingBookingId = null;
-    if (state.eventSource) {
-      state.eventSource.close();
-      state.eventSource = null;
+    if (state.syncTimer) {
+      clearInterval(state.syncTimer);
+      state.syncTimer = null;
     }
     if (state.countdownTimer) {
       clearInterval(state.countdownTimer);
@@ -224,29 +224,27 @@
     userRoom.textContent = user.room ? user.room : `@${user.username}`;
 
     await loadSchedule({ setDefaults: true });
-    connectRealtimeEvents();
+    startAutoSync();
     startCountdownLoop();
   }
 
-  function connectRealtimeEvents() {
-    if (state.eventSource) {
-      state.eventSource.close();
+  function startAutoSync() {
+    if (state.syncTimer) {
+      clearInterval(state.syncTimer);
     }
-    const es = new EventSource('/api/events');
-    es.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(ev.data);
-        if (msg.type && msg.type !== 'connected') {
-          loadSchedule({ setDefaults: false });
-          if (msg.type === 'week_reset') {
-            cancelEditMode();
-            showToast('Đã bước sang tuần mới! Lịch cũ đã được xóa tự động.');
-          }
-        }
-      } catch (_) {}
-    };
-    state.eventSource = es;
+    // Tự động đồng bộ lịch mới mỗi 15 giây khi đang mở tab
+    state.syncTimer = setInterval(() => {
+      if (document.visibilityState === 'visible' && state.user) {
+        loadSchedule({ setDefaults: false });
+      }
+    }, 15000);
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.user) {
+      loadSchedule({ setDefaults: false });
+    }
+  });
 
   function startCountdownLoop() {
     if (state.countdownTimer) clearInterval(state.countdownTimer);
