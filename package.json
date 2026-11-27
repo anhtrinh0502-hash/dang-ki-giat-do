@@ -1,0 +1,15 @@
+{
+  "name": "quan-li-giat-do",
+  "version": "1.0.0",
+  "description": "Website đăng ký và quản lý lịch giặt đồ chung cho nhà trọ",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --no-warnings src/server.js",
+    "dev": "node --no-warnings --watch src/server.js",
+    "test": "node --no-warnings --test tests/app.test.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "license": "MIT"
+}
