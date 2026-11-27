@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lịch Giặt Đồ Chung — Phòng Trọ</title>
+  <title>Thời Khóa Biểu Giặt Đồ Chung — Phòng Trọ</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -14,7 +14,7 @@
         <div class="brand-icon" aria-hidden="true">🧺</div>
         <div>
           <h1>Máy Giặt Chung</h1>
-          <p>Đăng nhập để xem và đăng ký giờ giặt đồ trong tuần</p>
+          <p>Đăng nhập để xem thời khóa biểu và đăng ký giờ giặt đồ</p>
         </div>
       </div>
 
@@ -54,7 +54,7 @@
           />
         </div>
         <button type="submit" class="btn btn-primary btn-block" id="login-submit">
-          Truy cập lịch giặt đồ
+          Vào Thời Khóa Biểu Giặt Đồ
         </button>
       </form>
 
@@ -122,7 +122,7 @@
       </form>
 
       <footer class="auth-footer">
-        <span>🔄 Lịch tự động xóa sạch vào <strong>00:00 Thứ Hai</strong> mỗi tuần mới.</span>
+        <span>🔄 Thời khóa biểu tự động xóa sạch vào <strong>00:00 Thứ Hai</strong> mỗi tuần mới.</span>
       </footer>
     </section>
   </main>
@@ -135,7 +135,7 @@
           <span class="brand-icon-sm" aria-hidden="true">🧺</span>
           <div>
             <div class="topbar-title-row">
-              <h2>Lịch Giặt Đồ Chung</h2>
+              <h2>Thời Khóa Biểu Máy Giặt</h2>
               <span id="machine-status-badge" class="status-pill status-free">Máy đang trống</span>
             </div>
             <p id="week-range-text" class="topbar-sub">Tuần hiện tại: ...</p>
@@ -163,7 +163,7 @@
         <div class="reset-info">
           <span class="reset-dot"></span>
           <span>
-            Mỗi tuần mới (00:00 Thứ Hai), toàn bộ lịch sẽ tự động xóa để đăng ký lại từ đầu.
+            Mỗi tuần mới (00:00 Thứ Hai), toàn bộ thời khóa biểu sẽ tự động xóa để đăng ký lại từ đầu.
           </span>
         </div>
         <div class="countdown-box">
@@ -185,14 +185,14 @@
           </div>
 
           <div id="editing-banner" class="editing-notice hidden">
-            Đang chỉnh sửa lịch đã đặt. Chọn giờ mới rồi bấm <strong>Lưu thay đổi</strong>.
+            Đang chỉnh sửa lịch đã đặt. Đổi ngày/giờ bên dưới rồi bấm <strong>Lưu thay đổi</strong>.
           </div>
 
           <div id="form-alert" class="alert hidden" role="alert"></div>
 
           <form id="booking-form">
             <div class="field">
-              <label for="booking-day">Chọn ngày trong tuần</label>
+              <label for="booking-day">Ngày trong tuần</label>
               <select id="booking-day" required></select>
             </div>
 
@@ -210,7 +210,7 @@
             <div class="quick-durations">
               <span class="quick-label">Chọn nhanh thời lượng:</span>
               <div class="quick-pills">
-                <button type="button" class="pill-btn" data-minutes="45">+45 phút</button>
+                <button type="button" class="pill-btn" data-minutes="45">+45p</button>
                 <button type="button" class="pill-btn" data-minutes="60">+1 tiếng</button>
                 <button type="button" class="pill-btn" data-minutes="90">+1.5 tiếng</button>
                 <button type="button" class="pill-btn" data-minutes="120">+2 tiếng</button>
@@ -245,19 +245,59 @@
         </section>
       </aside>
 
-      <!-- Cột phải: Toàn bộ lịch tuần của phòng trọ -->
+      <!-- Cột phải: Bảng Thời Khóa Biểu 7 ngày x Khung giờ -->
       <section class="schedule-col">
-        <div class="schedule-toolbar">
-          <div>
-            <h3>Bảng lịch giặt cả tuần (Thứ 2 – Chủ Nhật)</h3>
-            <p class="muted-text">Khung giờ đã có người đặt sẽ tự động khóa, không thể đăng ký đè lên.</p>
-          </div>
-          <button type="button" id="refresh-btn" class="btn btn-outline btn-sm">
-            Làm mới
-          </button>
-        </div>
+        <div class="timetable-card">
+          <div class="timetable-toolbar">
+            <div>
+              <h3>Thời khóa biểu tuần (Thứ 2 – Chủ Nhật)</h3>
+              <p class="muted-text">
+                💡 Bấm vào <strong>ô trống</strong> bất kỳ trên bảng để chọn nhanh giờ giặt, hoặc bấm vào <strong>lịch của bạn</strong> để sửa/xóa.
+              </p>
+            </div>
 
-        <div id="days-container" class="days-grid"></div>
+            <div class="toolbar-controls">
+              <div class="range-toggle" role="group" aria-label="Khung giờ hiển thị">
+                <button type="button" id="mode-daytime" class="toggle-btn active">
+                  06:00 – 24:00
+                </button>
+                <button type="button" id="mode-full24" class="toggle-btn">
+                  Cả ngày 24h
+                </button>
+              </div>
+              <button type="button" id="refresh-btn" class="btn btn-outline btn-sm">
+                Làm mới
+              </button>
+            </div>
+          </div>
+
+          <!-- Chú thích màu sắc -->
+          <div class="timetable-legend">
+            <span class="legend-item">
+              <i class="legend-swatch swatch-empty"></i> Ô trống (bấm để chọn)
+            </span>
+            <span class="legend-item">
+              <i class="legend-swatch swatch-preview"></i> Đang chọn trên form
+            </span>
+            <span class="legend-item">
+              <i class="legend-swatch swatch-mine"></i> Lịch của bạn (sửa/xóa được)
+            </span>
+            <span class="legend-item">
+              <i class="legend-swatch swatch-other"></i> Người khác đã đặt (đã khóa 🔒)
+            </span>
+          </div>
+
+          <!-- Vùng cuộn Thời Khóa Biểu -->
+          <div class="timetable-scroll" id="timetable-scroll">
+            <div class="timetable-grid-wrap">
+              <!-- Hàng tiêu đề Thứ 2 -> Chủ Nhật -->
+              <div class="tt-header" id="tt-header"></div>
+
+              <!-- Phần thân: Cột giờ bên trái + 7 cột ngày -->
+              <div class="tt-body" id="tt-body"></div>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
   </div>
