@@ -44,7 +44,7 @@ npm test
 2. Chạy lệnh sau trong thư mục dự án (thay bằng link repo của bạn):
 
 ```bash
-git remote add origin https://github.com/<ten-tai-khoan>/<ten-repo>.git
+git remote add origin https://github.com/anhtrinh0502-hash/dang-ki-giat-do.git
 git branch -M main
 git push -u origin main
 ```
